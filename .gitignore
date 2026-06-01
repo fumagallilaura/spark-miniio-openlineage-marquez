@@ -1,0 +1,16 @@
+# Ambiente Python
+.venv/
+__pycache__/
+*.pyc
+
+# Variáveis de ambiente
+.env
+
+# JARs do Spark (baixados via download_jars.sh)
+jars/*.jar
+
+# Eventos OpenLineage temporários
+ol_events*.ndjson
+
+# macOS
+.DS_Store

@@ -1,0 +1,80 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: openlineage-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "${POSTGRES_PORT}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: minio/minio:latest
+    container_name: openlineage-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    ports:
+      - "${MINIO_PORT}:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  marquez-db-init:
+    image: postgres:16
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    command: >
+      sh -c "psql -h postgres -U ${POSTGRES_USER} -d ${POSTGRES_DB} -c 'CREATE DATABASE marquez' 2>/dev/null || echo 'marquez db already exists'"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  marquez:
+    image: marquezproject/marquez:latest
+    container_name: openlineage-marquez
+    environment:
+      MARQUEZ_CONFIG: /usr/src/app/config.yml
+      MARQUEZ_PORT: "5000"
+      MARQUEZ_ADMIN_PORT: "5001"
+    volumes:
+      - ./config/marquez.yml:/usr/src/app/config.yml
+    ports:
+      - "${OL_MARQUEZ_PORT}:5000"
+      - "5051:5001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      marquez-db-init:
+        condition: service_completed_successfully
+
+  marquez-web:
+    image: marquezproject/marquez-web:latest
+    container_name: openlineage-marquez-web
+    environment:
+      MARQUEZ_HOST: marquez
+      MARQUEZ_PORT: "5000"
+      WEB_PORT: "3000"
+    ports:
+      - "3000:3000"
+    depends_on:
+      - marquez
+
+volumes:
+  postgres_data:
+  minio_data:
